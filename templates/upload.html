@@ -1,0 +1,113 @@
+{% extends "base.html" %}
+
+{% block title %}Upload Excel - Flyer Matching{% endblock %}
+
+{% block content %}
+<div class="row justify-content-center">
+    <div class="col-md-8">
+        <div class="card shadow">
+            <div class="card-header bg-primary text-white">
+                <h4 class="mb-0">📊 Upload Excel File</h4>
+            </div>
+            <div class="card-body">
+                <div class="alert alert-info">
+                    <strong>Required Columns (case-insensitive):</strong>
+                    <ul class="mb-0">
+                        <li>BARCODE</li>
+                        <li>PAGE</li>
+                        <li>PRODUCT NAME</li>
+                        <li>CUTTING PRICE</li>
+                        <li>OFFER PRICE</li>
+                    </ul>
+                </div>
+
+                <div class="alert alert-warning">
+                    <strong>Supported formats:</strong> .xlsx, .xls, .xlsb
+                </div>
+
+                <form id="uploadForm" enctype="multipart/form-data">
+                    <div class="mb-3">
+                        <label for="fileInput" class="form-label">Select Excel File</label>
+                        <input type="file" class="form-control" id="fileInput" name="file" accept=".xlsx,.xls,.xlsb" required>
+                    </div>
+                    <button type="submit" class="btn btn-primary btn-lg w-100" id="uploadBtn">
+                        <span id="uploadText">Upload and Continue</span>
+                        <span id="uploadSpinner" class="spinner-border spinner-border-sm ms-2 d-none"></span>
+                    </button>
+                </form>
+
+                <div id="errorAlert" class="alert alert-danger mt-3 d-none"></div>
+            </div>
+        </div>
+
+        <div class="card shadow mt-4">
+            <div class="card-header bg-secondary text-white">
+                <h5 class="mb-0">ℹ️ How It Works</h5>
+            </div>
+            <div class="card-body">
+                <ol>
+                    <li><strong>Upload Excel:</strong> Upload your product list with required columns</li>
+                    <li><strong>Map Pages:</strong> Assign each page to a category</li>
+                    <li><strong>Auto-Match:</strong> System finds matching images using strict rules</li>
+                    <li><strong>Review Missing:</strong> Manually select or upload images for unmatched products</li>
+                    <li><strong>Export:</strong> Get InDesign-ready text files with image paths</li>
+                </ol>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+document.getElementById('uploadForm').addEventListener('submit', async function(e) {
+    e.preventDefault();
+    
+    const fileInput = document.getElementById('fileInput');
+    const uploadBtn = document.getElementById('uploadBtn');
+    const uploadText = document.getElementById('uploadText');
+    const uploadSpinner = document.getElementById('uploadSpinner');
+    const errorAlert = document.getElementById('errorAlert');
+    
+    if (!fileInput.files.length) {
+        errorAlert.textContent = 'Please select a file';
+        errorAlert.classList.remove('d-none');
+        return;
+    }
+    
+    // Show loading
+    uploadBtn.disabled = true;
+    uploadText.textContent = 'Uploading...';
+    uploadSpinner.classList.remove('d-none');
+    errorAlert.classList.add('d-none');
+    
+    const formData = new FormData();
+    formData.append('file', fileInput.files[0]);
+    
+    try {
+        const response = await fetch('/upload', {
+            method: 'POST',
+            body: formData
+        });
+        
+        if (response.ok) {
+            // Redirect to mapping
+            window.location.href = '/mapping';
+        } else {
+            const data = await response.json();
+            errorAlert.textContent = data.error || 'Upload failed';
+            errorAlert.classList.remove('d-none');
+            uploadBtn.disabled = false;
+            uploadText.textContent = 'Upload and Continue';
+            uploadSpinner.classList.add('d-none');
+        }
+    } catch (error) {
+        errorAlert.textContent = 'Network error: ' + error.message;
+        errorAlert.classList.remove('d-none');
+        uploadBtn.disabled = false;
+        uploadText.textContent = 'Upload and Continue';
+        uploadSpinner.classList.add('d-none');
+    }
+});
+</script>
+{% endblock %}

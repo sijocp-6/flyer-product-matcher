@@ -1,0 +1,922 @@
+{% extends "base.html" %}
+
+{% block title %}Results - Flyer Matching{% endblock %}
+
+{% block extra_css %}
+<style>
+    .image-preview {
+        max-width: 100%;
+        max-height: 300px;
+    }
+    .candidate-container {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 10px;
+    }
+    .missing-section {
+        position: sticky;
+        top: 70px;
+        max-height: calc(100vh - 90px);
+        overflow-y: auto;
+        background: white;
+        z-index: 5;
+    }
+    .missing-item-compact {
+        border-left: 4px solid #ffc107;
+        padding: 10px;
+        margin-bottom: 10px;
+        background: #fff3cd;
+        transition: background-color 0.3s ease;
+    }
+    .missing-item-compact:hover {
+        background: #ffe69c;
+    }
+    .missing-item-compact.selected {
+        background: #d4edda;
+        border-left-color: #28a745;
+        box-shadow: 0 0 10px rgba(40, 167, 69, 0.3);
+    }
+    .google-image-card {
+        position: relative;
+        width: 300px;
+        border: 2px solid #dee2e6;
+        border-radius: 8px;
+        overflow: hidden;
+        background: white;
+        transition: transform 0.2s, box-shadow 0.2s;
+    }
+    .google-image-card:hover {
+        transform: translateY(-2px);
+        box-shadow: 0 4px 12px rgba(0,0,0,0.15);
+        border-color: #0d6efd;
+    }
+    .google-image-card img {
+        width: 300px;
+        height: 200px;
+        object-fit: cover;
+        display: block;
+    }
+    .google-image-actions {
+        display: flex;
+        justify-content: space-around;
+        padding: 8px;
+        background: #f8f9fa;
+        border-top: 1px solid #dee2e6;
+    }
+    .google-image-actions button {
+        padding: 4px 12px;
+        font-size: 0.8rem;
+        border: none;
+        border-radius: 4px;
+        cursor: pointer;
+        transition: background 0.2s;
+    }
+    .btn-download {
+        background: #28a745;
+        color: white;
+    }
+    .btn-download:hover {
+        background: #218838;
+    }
+    .btn-remove-bg {
+        background: #6f42c1;
+        color: white;
+    }
+    .btn-remove-bg:hover {
+        background: #5a32a3;
+    }
+    .google-image-actions button:disabled {
+        opacity: 0.6;
+        cursor: not-allowed;
+    }
+    .missing-item-compact.has-images-preview {
+        border-left-color: #0d6efd;
+        border-left-width: 6px;
+        background: #e7f1ff;
+        box-shadow: 0 0 15px rgba(13, 110, 253, 0.3);
+    }
+    .missing-item-compact.has-images-preview .selected-indicator {
+        display: inline-flex;
+        align-items: center;
+        gap: 5px;
+        background: #0d6efd;
+        color: white;
+        padding: 2px 10px;
+        border-radius: 4px;
+        font-size: 0.8rem;
+        font-weight: bold;
+        margin-bottom: 8px;
+    }
+    /* Toast notification styles */
+    .toast-notification {
+        position: fixed;
+        top: 20px;
+        right: 20px;
+        background: #28a745;
+        color: white;
+        padding: 15px 25px;
+        border-radius: 8px;
+        box-shadow: 0 4px 12px rgba(0,0,0,0.3);
+        z-index: 9999;
+        font-weight: 500;
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        animation: slideIn 0.3s ease-out;
+    }
+    @keyframes slideIn {
+        from {
+            transform: translateX(400px);
+            opacity: 0;
+        }
+        to {
+            transform: translateX(0);
+            opacity: 1;
+        }
+    }
+    @keyframes slideOut {
+        from {
+            transform: translateX(0);
+            opacity: 1;
+        }
+        to {
+            transform: translateX(400px);
+            opacity: 0;
+        }
+    }
+    .toast-notification.hiding {
+        animation: slideOut 0.3s ease-in;
+    }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="row">
+    <div class="col-12">
+        <div class="card shadow stats-card mb-4">
+            <div class="card-body">
+                <div class="d-flex justify-content-between align-items-center mb-3">
+                    <h3>📁 Output Location</h3>
+                    <button class="btn btn-outline-light btn-sm" onclick="copyToClipboard('{{ output_path }}')">
+                        📋 Copy Path
+                    </button>
+                </div>
+                <div class="alert alert-info mb-3">
+                    <strong>Files saved to:</strong> <code>{{ output_path }}</code>
+                </div>
+                <h3>📊 Results Summary</h3>
+                <div class="row text-center mt-3">
+                    <div class="col-md-4">
+                        <h2>{{ stats.total }}</h2>
+                        <p>Total Products</p>
+                    </div>
+                    <div class="col-md-4">
+                        <h2 class="text-success">{{ stats.matched }}</h2>
+                        <p>Matched</p>
+                    </div>
+                    <div class="col-md-4">
+                        <h2 class="text-warning">{{ stats.missing }}</h2>
+                        <p>Missing</p>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+{% if missing_items %}
+<div class="row mb-4">
+    <div class="col-12">
+        <div class="card shadow">
+            <div class="card-header bg-warning">
+                <div class="d-flex justify-content-between align-items-center">
+                    <div>
+                        <h4 class="mb-0">⚠️ Missing Items ({{ stats.missing }})</h4>
+                        <small>Add images to category folders with matching name/barcode, then click Recheck button</small>
+                    </div>
+                    <div class="d-flex gap-2">
+                        <a href="/download_all_missing" class="btn btn-success" title="Download all missing items as Excel">
+                            📥 Download All Missing
+                        </a>
+                        <button class="btn btn-warning" onclick="recheckAllPages()">
+                            🔄 Recheck All Pages
+                        </button>
+                    </div>
+                </div>
+            </div>
+            <div class="card-body">
+                {% for page_num, items in missing_items.items() %}
+                <div class="mb-3">
+                    <div class="d-flex justify-content-between align-items-center border-bottom pb-2 mb-2">
+                        <h6 class="text-primary mb-0">
+                            <strong>Page {{ page_num }}</strong> ({{ items|length }} items)
+                            <br>
+                            <small class="text-muted">
+                                Searching in: 
+                                {% if page_category_map.get(page_num) %}
+                                    {% if page_category_map.get(page_num) is string %}
+                                        <span class="badge bg-info">{{ page_category_map.get(page_num) }}</span>
+                                    {% else %}
+                                        {% for cat in page_category_map.get(page_num) %}
+                                            <span class="badge bg-info">{{ cat }}</span>
+                                        {% endfor %}
+                                    {% endif %}
+                                {% endif %}
+                            </small>
+                        </h6>
+                        <div class="d-flex gap-2 align-items-center">
+                            <a href="/download_missing_page/{{ page_num }}" class="btn btn-sm btn-success" title="Download missing items for this page">
+                                📥 Download Missing Items
+                            </a>
+                            <select class="form-select form-select-sm" id="category-select-{{ page_num }}" style="width: auto; min-width: 150px;">
+                                <option value="">Change category...</option>
+                                {% for cat in categories %}
+                                <option value="{{ cat }}" {% if page_category_map.get(page_num) == cat %}selected{% endif %}>{{ cat }}</option>
+                                {% endfor %}
+                            </select>
+                            <button class="btn btn-sm btn-info" onclick="changePageCategory({{ page_num }})" title="Change category and rematch">
+                                🔄 Change
+                            </button>
+                            <button class="btn btn-sm btn-warning" onclick="recheckPage({{ page_num }})">
+                                🔄 Recheck
+                            </button>
+                        </div>
+                    </div>
+                    {% for item in items %}
+                    <div class="missing-item-compact" id="missing-item-{{ page_num }}-{{ loop.index0 }}">
+                        <div class="row align-items-center">
+                            <div class="col-md-7">
+                                <strong>{{ item.product_name }}</strong>
+                                {% if item.barcode %}
+                                <span class="badge bg-dark ms-2">{{ item.barcode }}</span>
+                                {% endif %}
+                                <br>
+                                <small class="text-muted">
+                                    Categories: <strong>
+                                    {% if item.categories %}
+                                        {{ item.categories | join(', ') }}
+                                    {% elif item.category %}
+                                        {{ item.category }}
+                                    {% endif %}
+                                    </strong> | 
+                                    Prices: ₹{{ item.cutting_price }} → ₹{{ item.offer_price }}
+                                </small>
+                            </div>
+                            <div class="col-md-5 text-end">
+                                <button class="btn btn-sm btn-outline-dark" 
+                                        onclick="highlightRow('missing-item-{{ page_num }}-{{ loop.index0 }}'); copyToClipboard('{{ item.product_name }}')"
+                                        title="Copy Product Name">
+                                    📋 Name
+                                </button>
+                                {% if item.barcode %}
+                                <button class="btn btn-sm btn-outline-dark" 
+                                        onclick="highlightRow('missing-item-{{ page_num }}-{{ loop.index0 }}'); copyToClipboard('{{ item.barcode }}')"
+                                        title="Copy Barcode">
+                                    📋 Barcode
+                                </button>
+                                {% endif %}
+                                <a href="https://www.google.com/search?tbm=isch&q={{ item.product_name|urlencode }}" 
+                                   target="_blank" 
+                                   class="btn btn-sm btn-primary"
+                                   onclick="highlightRow('missing-item-{{ page_num }}-{{ loop.index0 }}')"
+                                   title="Open Google Images in new window">
+                                    🔍 Google
+                                </a>
+                                {% set barcode_value = item.barcode|default('', true) %}
+                                <button class="btn btn-sm btn-secondary" 
+                                        onclick="showTop10Images('{{ page_num }}', '{{ loop.index0 }}', '{{ item.product_name|urlencode }}', '{{ item.product_name }}', 'duckduckgo', '{{ barcode_value }}')"
+                                        title="Show Top 10 DuckDuckGo images (free)">
+                                    🦆 Top 10 Images
+                                </button>
+                            </div>
+                        </div>
+                        
+                        <!-- Google Images Section -->
+                        <div id="google-images-{{ page_num }}-{{ loop.index0 }}" class="mt-3 pt-2 border-top d-none">
+                            <div class="d-flex justify-content-between align-items-center mb-2">
+                                <small class="text-muted" id="image-source-label-{{ page_num }}-{{ loop.index0 }}">Top 10 matching images from DuckDuckGo:</small>
+                                <button class="btn btn-sm btn-outline-secondary" onclick="closeGoogleImages('{{ page_num }}', '{{ loop.index0 }}')">✕ Close</button>
+                            </div>
+                            
+                            <!-- Custom Search Bar -->
+                            <div class="input-group mb-3">
+                                <input type="text" 
+                                       id="custom-search-{{ page_num }}-{{ loop.index0 }}" 
+                                       class="form-control" 
+                                       placeholder="Search with different keywords..."
+                                       value="{{ item.product_name }}">
+                                <button class="btn btn-primary" 
+                                        onclick="performCustomSearch('{{ page_num }}', '{{ loop.index0 }}')"
+                                        type="button">
+                                    🔍 Search
+                                </button>
+                            </div>
+
+                            <div id="google-images-grid-{{ page_num }}-{{ loop.index0 }}" class="d-flex gap-2 flex-wrap">
+                                <div class="text-center py-3">
+                                    <div class="spinner-border spinner-border-sm text-primary" role="status">
+                                        <span class="visually-hidden">Loading...</span>
+                                    </div>
+                                    <small class="text-muted d-block mt-1">Searching...</small>
+                                </div>
+                            </div>
+                        </div>
+                        
+                        {% if item.candidates %}
+                        <div class="mt-2 pt-2 border-top">
+                            <small class="text-muted d-block mb-2">Suggested candidates (click to accept):</small>
+                            <div class="d-flex gap-2 flex-wrap">
+                                {% for candidate in item.candidates[:6] %}
+                                <div class="text-center" style="width: 100px;">
+                                    <img src="file:///{{ candidate }}" 
+                                         style="width: 90px; height: 90px; object-fit: cover; cursor: pointer; border: 2px solid #aaa; border-radius: 4px;"
+                                         onclick="acceptCandidate({{ page_num }}, {{ item.index }}, '{{ candidate }}')" 
+                                         title="Click to accept">
+                                    <br>
+                                    <small style="font-size: 0.7rem; display: block; width: 90px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">{{ candidate.split('\\')[-1] }}</small>
+                                </div>
+                                {% endfor %}
+                            </div>
+                        </div>
+                        {% endif %}
+                    </div>
+                    {% endfor %}
+                </div>
+                {% endfor %}
+            </div>
+        </div>
+    </div>
+</div>
+{% endif %}
+{% endblock %}
+
+{% block extra_js %}
+<script>
+function highlightRow(rowId) {
+    // Remove previous selections
+    const previousSelected = document.querySelectorAll('.missing-item-compact.selected');
+    previousSelected.forEach(el => el.classList.remove('selected'));
+    
+    // Highlight current row
+    const row = document.getElementById(rowId);
+    if (row) {
+        row.classList.add('selected');
+        // Row stays highlighted until another row is clicked
+    }
+}
+
+function copyToClipboard(text) {
+    navigator.clipboard.writeText(text).then(() => {
+        // Show toast notification
+        showToast('✓ Copied: ' + text);
+    }).catch(err => {
+        console.error('Copy failed:', err);
+        showToast('✗ Copy failed', true);
+    });
+}
+
+function showToast(message, isError = false) {
+    // Create toast element
+    const toast = document.createElement('div');
+    toast.className = 'toast-notification';
+    if (isError) {
+        toast.style.background = '#dc3545';
+    }
+    toast.innerHTML = message;
+    
+    // Add to page
+    document.body.appendChild(toast);
+    
+    // Auto-hide after 3 seconds
+    setTimeout(() => {
+        toast.classList.add('hiding');
+        // Remove from DOM after animation
+        setTimeout(() => {
+            document.body.removeChild(toast);
+        }, 300);
+    }, 3000);
+}
+
+async function acceptCandidate(pageNum, productIndex, candidatePath) {
+    if (!confirm('Accept this candidate image?')) return;
+    
+    try {
+        const response = await fetch('/accept_candidate', {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json'
+            },
+            body: JSON.stringify({
+                page: pageNum,
+                product_index: productIndex,
+                candidate_path: candidatePath
+            })
+        });
+        
+        const data = await response.json();
+        
+        if (data.success) {
+            alert('Candidate accepted successfully!');
+            location.reload();
+        } else {
+            alert('Error: ' + data.error);
+        }
+    } catch (error) {
+        alert('Network error: ' + error.message);
+    }
+}
+
+async function uploadManual(pageNum, productIndex) {
+    const fileInput = document.getElementById(`upload_${pageNum}_${productIndex}`);
+    
+    if (!fileInput.files.length) {
+        alert('Please select a file');
+        return;
+    }
+    
+    const formData = new FormData();
+    formData.append('image', fileInput.files[0]);
+    formData.append('page', pageNum);
+    formData.append('product_index', productIndex);
+    
+    try {
+        const response = await fetch('/upload_manual', {
+            method: 'POST',
+            body: formData
+        });
+        
+        const data = await response.json();
+        
+        if (data.success) {
+            alert('Image uploaded successfully!');
+            location.reload();
+        } else {
+            alert('Error: ' + data.error);
+        }
+    } catch (error) {
+        alert('Network error: ' + error.message);
+    }
+}
+
+async function recheckPage(pageNum) {
+    try {
+        const response = await fetch(`/recheck_page/${pageNum}`, {
+            method: 'POST'
+        });
+        
+        const data = await response.json();
+        
+        if (data.success) {
+            // Reload to show updated missing items (products found will be removed)
+            location.reload();
+        } else {
+            showToast('✗ Recheck failed: ' + data.error, true);
+        }
+    } catch (error) {
+        showToast('✗ Network error: ' + error.message, true);
+    }
+}
+
+async function recheckAllPages() {
+    if (!confirm('Recheck all pages with missing items? This may take a moment.')) {
+        return;
+    }
+    
+    try {
+        showToast('🔄 Rechecking all pages...');
+        
+        const response = await fetch('/recheck_all_pages', {
+            method: 'POST'
+        });
+        
+        const data = await response.json();
+        
+        if (data.success) {
+            const stats = data.stats;
+            showToast(`✓ Recheck complete! Found ${stats.newly_matched} new matches from ${stats.total_checked} items checked.`);
+            
+            // Reload after a short delay to show the toast
+            setTimeout(() => location.reload(), 2000);
+        } else {
+            showToast('✗ Recheck failed: ' + data.error, true);
+        }
+    } catch (error) {
+        showToast('✗ Network error: ' + error.message, true);
+    }
+}
+
+async function changePageCategory(pageNum) {
+    const selectElement = document.getElementById(`category-select-${pageNum}`);
+    const newCategory = selectElement.value;
+    
+    if (!newCategory) {
+        showToast('✗ Please select a category', true);
+        return;
+    }
+    
+    if (!confirm(`Change Page ${pageNum} category to "${newCategory}" and rematch all products?`)) {
+        return;
+    }
+    
+    try {
+        showToast(`🔄 Changing category and rematching...`);
+        
+        const response = await fetch('/change_page_category', {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json'
+            },
+            body: JSON.stringify({
+                page: pageNum,
+                category: newCategory
+            })
+        });
+        
+        const data = await response.json();
+        
+        if (data.success) {
+            showToast('✓ ' + data.message);
+            // Reload after a short delay
+            setTimeout(() => location.reload(), 1500);
+        } else {
+            showToast('✗ Error: ' + data.error, true);
+        }
+    } catch (error) {
+        showToast('✗ Network error: ' + error.message, true);
+    }
+}
+
+// Google Images Search Functions
+const googleImagesCache = {};
+let currentlyOpenItem = null;
+
+// Store current item info for downloads
+let currentItemInfo = {
+    productName: '',
+    barcode: ''
+};
+
+async function showTop10Images(pageNum, itemIndex, encodedProductName, productName, source = 'duckduckgo', barcode = '') {
+    const itemContainer = document.getElementById(`missing-item-${pageNum}-${itemIndex}`);
+    const container = document.getElementById(`google-images-${pageNum}-${itemIndex}`);
+    const grid = document.getElementById(`google-images-grid-${pageNum}-${itemIndex}`);
+    const sourceLabel = document.getElementById(`image-source-label-${pageNum}-${itemIndex}`);
+    const cacheKey = `${pageNum}-${itemIndex}-${source}`;
+    
+    // Store item info for downloads
+    currentItemInfo.productName = productName;
+    currentItemInfo.barcode = barcode;
+    
+    // Update source label
+    if (sourceLabel) {
+        sourceLabel.textContent = 'Top 10 matching images from DuckDuckGo:';
+    }
+    
+    // Remove highlighting from previously selected item
+    if (currentlyOpenItem && currentlyOpenItem !== itemContainer) {
+        currentlyOpenItem.classList.remove('has-images-preview');
+        const prevIndicator = currentlyOpenItem.querySelector('.selected-indicator');
+        if (prevIndicator) {
+            prevIndicator.remove();
+        }
+    }
+    
+    // Clear cache for this item to ensure fresh results when switching sources
+    const googleCacheKey = `${pageNum}-${itemIndex}-google`;
+    const ddgCacheKey = `${pageNum}-${itemIndex}-duckduckgo`;
+    if (source === 'google' && googleImagesCache[ddgCacheKey]) {
+        // Don't clear, just switch
+    }
+    
+    // Highlight the current item
+    itemContainer.classList.add('has-images-preview');
+    currentlyOpenItem = itemContainer;
+    
+    // Add selected indicator if not exists
+    if (!itemContainer.querySelector('.selected-indicator')) {
+        const indicator = document.createElement('div');
+        indicator.className = 'selected-indicator';
+        indicator.innerHTML = '👁️ VIEWING IMAGES FOR: <strong>' + productName + '</strong>';
+        itemContainer.insertBefore(indicator, itemContainer.firstChild);
+    } else {
+        // Update existing indicator
+        const indicator = itemContainer.querySelector('.selected-indicator');
+        indicator.innerHTML = '👁️ VIEWING IMAGES FOR: <strong>' + productName + '</strong>';
+    }
+    
+    // Show the container
+    container.classList.remove('d-none');
+    
+    // Check cache first
+    if (googleImagesCache[cacheKey]) {
+        renderGoogleImages(grid, googleImagesCache[cacheKey], productName);
+        return;
+    }
+    
+    try {
+        // Decode the product name first since it was encoded for the onclick attribute
+        const decodedProductName = decodeURIComponent(encodedProductName);
+        const endpoint = source === 'google' ? 'search_google_images' : 'search_duckduckgo_images';
+        const url = `/${endpoint}?product_name=${encodeURIComponent(decodedProductName)}`;
+        
+        console.log(`Fetching from ${source}:`, url);
+        
+        const response = await fetch(url, {
+            method: 'GET',
+            headers: {
+                'Accept': 'application/json'
+            }
+        });
+        
+        console.log('Response status:', response.status);
+        console.log('Response ok:', response.ok);
+        
+        if (!response.ok) {
+            const errorText = await response.text();
+            console.error('Error response:', errorText);
+            throw new Error(`HTTP ${response.status}: ${errorText}`);
+        }
+        
+        const data = await response.json();
+        console.log('Response data:', data);
+        
+        googleImagesCache[cacheKey] = data.images || [];
+        renderGoogleImages(grid, data.images || [], productName);
+    } catch (error) {
+        console.error('Fetch error details:', error);
+        grid.innerHTML = `<div class="alert alert-danger">Error: ${error.message}</div>`;
+    }
+}
+
+// Perform custom search with user-modified keywords
+async function performCustomSearch(pageNum, itemIndex) {
+    const searchInput = document.getElementById(`custom-search-${pageNum}-${itemIndex}`);
+    const grid = document.getElementById(`google-images-grid-${pageNum}-${itemIndex}`);
+    const customSearch = searchInput.value.trim();
+    
+    if (!customSearch) {
+        showToast('✗ Please enter search keywords', true);
+        return;
+    }
+    
+    // Show loading
+    grid.innerHTML = `
+        <div class="text-center py-3">
+            <div class="spinner-border spinner-border-sm text-primary" role="status">
+                <span class="visually-hidden">Loading...</span>
+            </div>
+            <small class="text-muted d-block mt-1">Searching for "${customSearch}"...</small>
+        </div>
+    `;
+    
+    try {
+        const url = `/search_duckduckgo_images?product_name=${encodeURIComponent(currentItemInfo.productName)}&custom_search=${encodeURIComponent(customSearch)}`;
+        
+        const response = await fetch(url, {
+            method: 'GET',
+            headers: {
+                'Accept': 'application/json'
+            }
+        });
+        
+        if (!response.ok) {
+            throw new Error(`HTTP ${response.status}`);
+        }
+        
+        const data = await response.json();
+        console.log('Custom search response:', data);
+        
+        // Update cache with new results
+        const cacheKey = `${pageNum}-${itemIndex}-duckduckgo`;
+        googleImagesCache[cacheKey] = data.images || [];
+        
+        renderGoogleImages(grid, data.images || [], currentItemInfo.productName);
+        
+    } catch (error) {
+        console.error('Custom search error:', error);
+        grid.innerHTML = `<div class="alert alert-danger">Search failed: ${error.message}</div>`;
+    }
+}
+
+function closeGoogleImages(pageNum, itemIndex) {
+    const itemContainer = document.getElementById(`missing-item-${pageNum}-${itemIndex}`);
+    const container = document.getElementById(`google-images-${pageNum}-${itemIndex}`);
+    
+    // Hide the container
+    container.classList.add('d-none');
+    
+    // Remove highlighting
+    itemContainer.classList.remove('has-images-preview');
+    const indicator = itemContainer.querySelector('.selected-indicator');
+    if (indicator) {
+        indicator.remove();
+    }
+    
+    // Clear currently open item if it's this one
+    if (currentlyOpenItem === itemContainer) {
+        currentlyOpenItem = null;
+    }
+}
+
+function getDownloadFilename(idx) {
+    // Use barcode if available, otherwise use product name
+    const baseName = currentItemInfo.barcode || currentItemInfo.productName || 'image';
+    // Replace special characters with spaces, keep only letters, numbers and spaces
+    const sanitized = baseName.replace(/[^a-zA-Z0-9\s]/g, ' ').replace(/\s+/g, ' ').trim();
+    return `${sanitized}.jpg`;
+}
+
+function renderGoogleImages(grid, images, productName) {
+    if (!images || images.length === 0) {
+        grid.innerHTML = '<div class="alert alert-info">No images found. Try a different search term.</div>';
+        return;
+    }
+    
+    // Limit to 10 images
+    const displayImages = images.slice(0, 10);
+    
+    grid.innerHTML = displayImages.map((img, idx) => {
+        const imageUrl = img.thumbnail || img.url || '';
+        const fullImageUrl = img.url || img.thumbnail || '';
+        const filename = getDownloadFilename(idx);
+        
+        return `
+        <div class="google-image-card">
+            <div style="width: 300px; height: 200px; background: #f0f0f0; display: flex; align-items: center; justify-content: center; overflow: hidden; cursor: pointer;"
+                 onclick="openImageModal('${fullImageUrl}', 'Image ${idx + 1} - ${productName}')"
+                 title="Click to enlarge">
+                <img src="${imageUrl}" 
+                     alt="Image ${idx + 1}" 
+                     style="width: 300px; height: 200px; object-fit: cover;"
+                     onerror="this.parentElement.innerHTML='<div style=\'padding: 20px; text-align: center; color: #666;\'>Image ${idx + 1}<br><small>Preview not available</small></div>';"
+                     loading="lazy">
+            </div>
+            <div class="google-image-actions">
+                <button class="btn-download" onclick="event.stopPropagation(); downloadGoogleImage('${encodeURIComponent(fullImageUrl)}', '${filename}')" title="Download original image">
+                    ⬇️ Download
+                </button>
+            </div>
+        </div>
+    `}).join('');
+}
+
+async function downloadGoogleImage(imageUrl, filename) {
+    try {
+        showToast('⬇️ Downloading image...');
+        
+        const response = await fetch(`/download_image?url=${imageUrl}&filename=${filename}`);
+        
+        if (response.ok) {
+            // Create a blob and trigger download
+            const blob = await response.blob();
+            const url = window.URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = decodeURIComponent(filename);
+            document.body.appendChild(a);
+            a.click();
+            document.body.removeChild(a);
+            window.URL.revokeObjectURL(url);
+            
+            showToast('✓ Image downloaded successfully');
+        } else {
+            const data = await response.json();
+            showToast('✗ Download failed: ' + (data.error || 'Unknown error'), true);
+        }
+    } catch (error) {
+        showToast('✗ Download error: ' + error.message, true);
+    }
+}
+
+async function removeBackgroundAndDownload(imageUrl, filename) {
+    const button = event.target;
+    button.disabled = true;
+    button.textContent = '⏳ Processing...';
+    
+    try {
+        showToast('✂️ Removing background...');
+        
+        const response = await fetch('/remove_background', {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json'
+            },
+            body: JSON.stringify({
+                url: decodeURIComponent(imageUrl),
+                filename: decodeURIComponent(filename)
+            })
+        });
+        
+        if (response.ok) {
+            // Create a blob and trigger download
+            const blob = await response.blob();
+            const url = window.URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = decodeURIComponent(filename);
+            document.body.appendChild(a);
+            a.click();
+            document.body.removeChild(a);
+            window.URL.revokeObjectURL(url);
+            
+            showToast('✓ Background removed and downloaded');
+        } else {
+            const data = await response.json();
+            showToast('✗ Background removal failed: ' + (data.error || 'Unknown error'), true);
+        }
+    } catch (error) {
+        showToast('✗ Error: ' + error.message, true);
+    } finally {
+        button.disabled = false;
+        button.textContent = '✂️ No BG';
+    }
+}
+
+// Store current image URL for background removal
+let currentModalImageUrl = '';
+
+// Image enlargement modal functions
+function openImageModal(imageUrl, title) {
+    const modal = document.getElementById('imageEnlargeModal');
+    const modalImg = document.getElementById('enlargedImage');
+    const modalTitle = document.getElementById('enlargedImageTitle');
+    const removeBgBtn = document.getElementById('removeBgBtn');
+    
+    // Store URL for background removal
+    currentModalImageUrl = imageUrl;
+    
+    // Reset remove background button
+    if (removeBgBtn) {
+        removeBgBtn.disabled = false;
+        removeBgBtn.innerHTML = '✂️ Remove Background (PhotoRoom)';
+    }
+    
+    modalImg.src = imageUrl;
+    modalTitle.textContent = title || 'Image Preview';
+    
+    const bsModal = new bootstrap.Modal(modal);
+    bsModal.show();
+}
+
+// Remove background - opens PhotoRoom in new tab
+function removeBackgroundFromModal() {
+    if (!currentModalImageUrl) return;
+    
+    const btn = document.getElementById('removeBgBtn');
+    
+    // Show message that we're opening PhotoRoom
+    btn.innerHTML = '🚀 Opening PhotoRoom...';
+    btn.disabled = true;
+    
+    // Open PhotoRoom background remover in new tab
+    window.open('https://www.photoroom.com/tools/background-remover', '_blank');
+    
+    // Reset button after a moment
+    setTimeout(() => {
+        btn.innerHTML = '✂️ Open PhotoRoom (Manual)';
+        btn.disabled = false;
+    }, 2000);
+    
+    // Show instructions to user
+    showToast('📸 PhotoRoom opened! Please upload the image manually.');
+}
+</script>
+
+<!-- Image Enlargement Modal -->
+<div class="modal fade" id="imageEnlargeModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-xl modal-dialog-centered">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title" id="enlargedImageTitle">Image Preview</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body text-center p-3">
+                <img id="enlargedImage" src="" alt="Enlarged view" class="img-fluid" style="max-height: 75vh;">
+            </div>
+            <div class="modal-footer">
+                <button id="removeBgBtn" class="btn btn-warning" onclick="removeBackgroundFromModal()">
+                    ✂️ Remove Background (PhotoRoom)
+                </button>
+                <a id="enlargedImageDownload" href="#" class="btn btn-primary" download>
+                    ⬇️ Download
+                </a>
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Close</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+// Update download link when modal opens
+document.getElementById('imageEnlargeModal').addEventListener('show.bs.modal', function (event) {
+    const imgSrc = document.getElementById('enlargedImage').src;
+    const downloadLink = document.getElementById('enlargedImageDownload');
+    downloadLink.href = imgSrc;
+    
+    // Set filename based on barcode or product name
+    const baseName = currentItemInfo.barcode || currentItemInfo.productName || 'image';
+    const sanitized = baseName.replace(/[^a-zA-Z0-9\s]/g, ' ').replace(/\s+/g, ' ').trim();
+    downloadLink.download = `${sanitized}.jpg`;
+});
+</script>
+{% endblock %}

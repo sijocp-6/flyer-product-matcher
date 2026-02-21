@@ -1,0 +1,43 @@
+{
+  "SOURCE_FOLDERS": {
+    "All Products": [
+    "E:\\PRODUCT IMAGE\\Electronics",
+    "E:\\PRODUCT IMAGE\\Bakery",
+    "E:\\PRODUCT IMAGE\\F&V PNG",
+    "E:\\PRODUCT IMAGE\\Food",
+    "E:\\PRODUCT IMAGE\\Footwear",
+    "E:\\PRODUCT IMAGE\\Garments\\PNG",
+    "E:\\PRODUCT IMAGE\\H&B",
+    "E:\\PRODUCT IMAGE\\Toys",
+    "E:\\PRODUCT IMAGE\\Roastery PNG",
+    "E:\\PRODUCT IMAGE\\MANUAL_UPLOADS"
+    ],
+    "Electronics": ["E:\\PRODUCT IMAGE\\Electronics"],
+    "Bakery": ["E:\\PRODUCT IMAGE\\Bakery"],
+    "F&V": ["E:\\PRODUCT IMAGE\\F&V\\JPEG & PSD"],
+    "F&V PNG": ["E:\\PRODUCT IMAGE\\F&V PNG"],
+    "Food": ["E:\\PRODUCT IMAGE\\Food"],
+    "Garments": ["E:\\PRODUCT IMAGE\\Garments\\JPEG"],
+    "Garments PNG": ["E:\\PRODUCT IMAGE\\Garments\\PNG"],
+    "Roastery PNG": ["E:\\PRODUCT IMAGE\\Roastery PNG"],
+    "Roastery for basket": ["E:\\PRODUCT IMAGE\\Roastery for basket"],
+    "Footwear": ["E:\\PRODUCT IMAGE\\Footwear"],
+    "Toys": ["E:\\PRODUCT IMAGE\\Toys"],
+    "H&B": ["E:\\PRODUCT IMAGE\\H&B"],
+    "MANUAL_UPLOADS": ["E:\\PRODUCT IMAGE\\MANUAL_UPLOADS"]
+  },
+  "CATEGORY_NONRECURSIVE": [
+  ],
+  "CATEGORY_ALLOWED_EXTS": {
+    "Fruits & Vegetables": [".jpg", ".jpeg", ".png", ".tif", ".tiff"],
+    "Dairy & Bakery": [".jpg", ".jpeg", ".png"],
+    "H&B": [".jpg", ".jpeg", ".png", ".tif", ".tiff", ".psd", ".bmp", ".gif", ".webp"]
+  },
+  "VALID_EXTS": [".jpg", ".jpeg", ".png", ".tif", ".tiff", ".psd", ".bmp", ".gif", ".webp"],
+  "EXT_PRIORITY": [".psd", ".tif", ".tiff", ".png", ".jpg", ".jpeg", ".bmp", ".gif", ".webp"],
+  "BARCODE_FIRST_CATEGORIES": [
+    "All Products",
+    "Snacks & Confectionery"
+  ],
+  "LEADING_ZERO_VARIANTS": true
+}
